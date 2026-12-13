@@ -248,6 +248,36 @@ describe("MatchList", () => {
     render(<MatchList version="14.20.1" matches={[]} />);
     expect(screen.getByText("No recent matches")).toBeTruthy();
   });
+
+  it("filters loaded matches by queue tab, champion query, and role, then resets", () => {
+    render(
+      <MatchList
+        version="14.20.1"
+        matches={[
+          match({ matchId: "solo", queueId: 420, gameMode: "CLASSIC", championName: "Ahri", role: "MIDDLE" }),
+          match({ matchId: "aram", queueId: 450, gameMode: "ARAM", championName: "Lux", role: "NONE" }),
+          match({ matchId: "arena", queueId: 9999, gameMode: "CHERRY", championName: "Syndra", role: "NONE" }),
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Arena" }));
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(1);
+    expect(screen.getByAltText("Syndra")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "All" }));
+    fireEvent.change(screen.getByLabelText("Filter by champion"), { target: { value: "lux" } });
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(1);
+    expect(screen.getByAltText("Lux")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Filter by role"), { target: { value: "TOP" } });
+    expect(screen.getByText("No loaded matches match the selected filters.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(3);
+  });
 });
 
 describe("RankedCard", () => {

@@ -42,4 +42,8 @@ describe("MatchComparison", () => {
     expect((screen.getByLabelText("Comparison queue") as HTMLSelectElement).value).toBe("450");
     expect(screen.getByRole("table")).toBeTruthy();
   });
+  it("contains no semicolons or dashes in rendered text", () => {
+    const { container } = render(<MatchComparison matches={[fixture(), fixture()]} />);
+    expect(container.textContent).not.toMatch(/[;—–]/);
+  });
 });

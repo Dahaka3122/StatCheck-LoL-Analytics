@@ -1,3 +1,9 @@
+import { REGIONS } from "./types";
+
+export function regionLabel(region: string): string {
+  return REGIONS.find((r) => r.value === region)?.label ?? region.toUpperCase();
+}
+
 export function formatDuration(totalSec: number): string {
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;

@@ -1,20 +1,73 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0b0e14;
-  --color-panel: #141a24;
-  --color-panel-2: #1b2331;
-  --color-line: #263044;
-  --color-win: #2d6cdf;
-  --color-win-bg: #14233f;
-  --color-loss: #d1445b;
-  --color-loss-bg: #3a1c27;
-  --color-muted: #8a96ab;
-  --color-gold: #e4b955;
+  --color-canvas: #0d1117;
+  --color-surface: #141a22;
+  --color-recessed: #1b222d;
+  --color-line: #242d3b;
+  --color-ink: #f0f4f8;
+  --color-ink-2: #a8b3c2;
+  --color-muted: #8b97a8;
+  --color-brand: #2dd4bf;
+  --color-action: #2dd4bf;
+  --color-on-action: #0b1117;
+  --color-brand-soft: #112a2b;
+  --color-victory: #3b82f6;
+  --color-victory-text: #60a5fa;
+  --color-victory-row: #132036;
+  --color-defeat: #e11d48;
+  --color-defeat-text: #fb7185;
+  --color-defeat-row: #2a1620;
+  --color-positive: #2dd4bf;
+  --color-positive-soft: #112a2b;
+  --color-negative: #fb7185;
+  --color-negative-soft: #2d1620;
+  --color-gold: #f4c76b;
+  --color-gold-soft: #2b2314;
+  --color-self-row: rgba(244, 199, 107, 0.09);
+  --color-row-hover: rgba(240, 244, 248, 0.04);
+}
+
+:root[data-theme="light"] {
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-recessed: #eef1f5;
+  --color-line: #dce2ea;
+  --color-ink: #111827;
+  --color-ink-2: #374151;
+  --color-muted: #4b5563;
+  --color-brand: #0f766e;
+  --color-action: #0f766e;
+  --color-on-action: #ffffff;
+  --color-brand-soft: #e6f4f1;
+  --color-victory: #2563eb;
+  --color-victory-text: #1d4ed8;
+  --color-victory-row: #eff6ff;
+  --color-defeat: #e11d48;
+  --color-defeat-text: #be123c;
+  --color-defeat-row: #fff1f2;
+  --color-positive: #0f766e;
+  --color-positive-soft: #e6f4f1;
+  --color-negative: #be123c;
+  --color-negative-soft: #ffe4e6;
+  --color-gold: #92400e;
+  --color-gold-soft: #fef3c7;
+  --color-self-row: rgba(146, 64, 14, 0.08);
+  --color-row-hover: rgba(17, 24, 39, 0.035);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
-  background: var(--color-bg);
-  color: #e6eaf2;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }

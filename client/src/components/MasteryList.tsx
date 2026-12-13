@@ -3,9 +3,15 @@ import { formatPoints } from "../format";
 import type { MasteryInfo } from "../types";
 
 export function MasteryList({ mastery, dd }: { mastery: MasteryInfo[]; dd: DDragon }) {
+  const maxPoints = Math.max(1, ...mastery.map((m) => m.points));
+
   return (
-    <section className="rounded-xl border border-line bg-panel p-4">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Top mastery</h2>
+    <section className="border-t border-line px-4 py-3.5 md:border-l md:border-t-0">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h2 className="text-xs font-bold text-ink-2">Top mastery</h2>
+        {mastery.length > 0 && <span className="text-xs font-bold text-ink">Top {mastery.length}</span>}
+      </div>
+
       {mastery.length === 0 ? (
         <p className="text-sm text-muted">No mastery data</p>
       ) : (
@@ -13,17 +19,30 @@ export function MasteryList({ mastery, dd }: { mastery: MasteryInfo[]; dd: DDrag
           {mastery.map((m) => {
             const name = dd.championById[m.championId];
             return (
-              <li key={m.championId} className="flex items-center gap-3 rounded-lg bg-panel-2 p-2">
+              <li key={m.championId} className="flex items-center gap-2">
                 {name ? (
-                  <img src={championIcon(dd.version, name)} alt={name} className="h-10 w-10 rounded-lg" />
+                  <img
+                    src={championIcon(dd.version, name)}
+                    alt={name}
+                    className="h-[26px] w-[26px] shrink-0 rounded bg-recessed object-cover"
+                  />
                 ) : (
-                  <div className="h-10 w-10 rounded-lg bg-line" aria-hidden />
+                  <div className="h-[26px] w-[26px] shrink-0 rounded bg-recessed" aria-hidden />
                 )}
-                <div className="flex-1">
-                  <p className="text-sm font-semibold">{name ?? `Champion ${m.championId}`}</p>
-                  <p className="text-xs text-muted">Mastery {m.level}</p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-1.5 text-xs">
+                    <span className="truncate font-semibold text-ink">
+                      {name ?? `Champion ${m.championId}`} · M{m.level}
+                    </span>
+                    <span className="shrink-0 font-bold text-gold">{formatPoints(m.points)}</span>
+                  </div>
+                  <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-recessed" aria-hidden>
+                    <div
+                      className="h-full rounded-full bg-gold"
+                      style={{ width: `${Math.round((m.points / maxPoints) * 100)}%` }}
+                    />
+                  </div>
                 </div>
-                <p className="text-sm font-bold text-gold">{formatPoints(m.points)}</p>
               </li>
             );
           })}

@@ -1,30 +1,64 @@
 import { formatTier } from "../format";
 import type { RankedInfo } from "../types";
 
-const QUEUE_LABEL = { SOLO: "Ranked Solo/Duo", FLEX: "Ranked Flex" } as const;
+const QUEUES: { queue: RankedInfo["queue"]; label: string }[] = [
+  { queue: "SOLO", label: "Ranked Solo/Duo" },
+  { queue: "FLEX", label: "Ranked Flex" },
+];
 
 export function RankedCard({ ranked }: { ranked: RankedInfo[] }) {
+  if (ranked.length === 0) {
+    return (
+      <section className="px-4 py-3.5 md:col-span-2">
+        <h2 className="text-xs font-bold text-ink-2">Ranked</h2>
+        <p className="mt-2 text-sm text-muted">Unranked this season</p>
+      </section>
+    );
+  }
+
   return (
-    <section className="rounded-xl border border-line bg-panel p-4">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Ranked</h2>
-      {ranked.length === 0 ? (
-        <p className="text-sm text-muted">Unranked this season</p>
-      ) : (
-        <ul className="space-y-3">
-          {ranked.map((r) => (
-            <li key={r.queue} className="rounded-lg bg-panel-2 p-3">
-              <p className="text-xs text-muted">{QUEUE_LABEL[r.queue]}</p>
-              <p className="text-lg font-bold text-gold">{formatTier(r.tier, r.rank)}</p>
-              <p className="text-sm">
-                {r.lp} LP · {r.wins}W {r.losses}L · <span className="font-semibold">{r.winrate}%</span> win rate
-              </p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-loss" aria-hidden>
-                <div className="h-full bg-win" style={{ width: `${r.winrate}%` }} />
+    <section className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 md:col-span-2">
+      {QUEUES.map(({ queue, label }) => {
+        const entry = ranked.find((r) => r.queue === queue);
+        return (
+          <div key={queue} className="flex flex-col justify-between px-4 py-3.5">
+            {entry ? (
+              <>
+                <div>
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <h2 className="text-xs font-bold text-ink-2">{label}</h2>
+                    <span className="text-xs">
+                      <span className="font-bold text-ink">{entry.winrate}%</span>{" "}
+                      <span className="text-muted">WR</span>
+                    </span>
+                  </div>
+                  <p className="text-[17px] font-extrabold tracking-tight text-ink">
+                    {formatTier(entry.tier, entry.rank)}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-2">
+                    <strong className="font-bold text-ink">{entry.lp} LP</strong> · {entry.wins}W{" "}
+                    {entry.losses}L
+                  </p>
+                </div>
+                <div className="mt-2.5">
+                  <div className="flex h-1 overflow-hidden rounded-full bg-defeat" aria-hidden>
+                    <div className="h-full bg-victory" style={{ width: `${entry.winrate}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex justify-between text-[11px] text-muted">
+                    <span>{entry.wins} Wins</span>
+                    <span>{entry.losses} Losses</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div>
+                <h2 className="mb-2 text-xs font-bold text-ink-2">{label}</h2>
+                <p className="text-sm text-muted">Unranked</p>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
