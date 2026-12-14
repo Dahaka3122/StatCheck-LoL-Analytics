@@ -157,6 +157,32 @@ describe("MatchCard details panel", () => {
     expect(captions[1]).toContain("Defeat");
     expect(captions[1]).toContain("2 / 13 / 5");
   });
+
+  it("triggers onSelectPlayer only for clickable non-self participants with a Riot tag", () => {
+    const onSelectPlayer = vi.fn();
+    render(
+      <ul>
+        <MatchCard
+          match={match({
+            participants: [
+              player({ name: "Tester", tag: "EUW", isSelf: true, teamId: 100 }),
+              player({ name: "BlueTop", tag: "EUW", isSelf: false, teamId: 100 }),
+              player({ name: "Unknown", tag: "", isSelf: false, teamId: 200 }),
+            ],
+          })}
+          version="14.20.1"
+          onSelectPlayer={onSelectPlayer}
+        />
+      </ul>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "BlueTop" }));
+    expect(onSelectPlayer).toHaveBeenCalledWith("BlueTop", "EUW");
+    expect(screen.queryByRole("button", { name: "Tester" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unknown" })).toBeNull();
+  });
 });
 
 describe("Arena matches", () => {
@@ -230,6 +256,18 @@ describe("Arena matches", () => {
     expect(screen.getAllByRole("columnheader", { name: "CS" })).toHaveLength(2);
     expect(screen.getAllByRole("columnheader", { name: "Vision" })).toHaveLength(2);
   });
+
+  it("aligns columns across all Arena duo tables using fixed table layout and matching column groups", () => {
+    renderArena();
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(3);
+    for (const table of tables) {
+      expect(table.className).toContain("table-fixed");
+      expect(table.querySelectorAll("colgroup col")).toHaveLength(5);
+    }
+  });
 });
 
 describe("MatchList", () => {
@@ -278,6 +316,25 @@ describe("MatchList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(3);
   });
+
+  it("groups standard ARAM and ARAM: Mayhem under the ARAM tab in standalone mode", () => {
+    render(
+      <MatchList
+        version="14.20.1"
+        matches={[
+          match({ matchId: "solo", queueId: 420, gameMode: "CLASSIC", championName: "Ahri" }),
+          match({ matchId: "aram", queueId: 450, gameMode: "ARAM", championName: "Lux" }),
+          match({ matchId: "mayhem", queueId: 2400, gameMode: "ARAM", championName: "Jinx" }),
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "ARAM" }));
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(2);
+    expect(screen.getByAltText("Lux")).toBeTruthy();
+    expect(screen.getByAltText("Jinx")).toBeTruthy();
+    expect(screen.queryByAltText("Ahri")).toBeNull();
+  });
 });
 
 describe("RankedCard", () => {
@@ -296,6 +353,27 @@ describe("RankedCard", () => {
   it("shows unranked when there are no entries", () => {
     render(<RankedCard ranked={[]} />);
     expect(screen.getByText("Unranked this season")).toBeTruthy();
+  });
+
+  it("renders ranked emblems beneath win rate for Solo and Flex and hides broken images", () => {
+    const ranked: RankedInfo[] = [
+      { queue: "SOLO", tier: "GOLD", rank: "II", lp: 45, wins: 60, losses: 40, winrate: 60 },
+      { queue: "FLEX", tier: "EMERALD", rank: "I", lp: 75, wins: 22, losses: 12, winrate: 65 },
+    ];
+    render(<RankedCard ranked={ranked} />);
+
+    const goldEmblem = screen.getByAltText("Gold II emblem") as HTMLImageElement;
+    const emeraldEmblem = screen.getByAltText("Emerald I emblem") as HTMLImageElement;
+    expect(goldEmblem.src).toBe(
+      "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/gold.png",
+    );
+    expect(emeraldEmblem.src).toBe(
+      "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/emerald.png",
+    );
+
+    fireEvent.error(goldEmblem);
+    expect(screen.queryByAltText("Gold II emblem")).toBeNull();
+    expect(screen.getByAltText("Emerald I emblem")).toBeTruthy();
   });
 });
 

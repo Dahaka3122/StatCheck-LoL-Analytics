@@ -15,8 +15,19 @@ export async function fetchProfile(region: string, name: string, tag: string): P
   return request<Profile>(url);
 }
 
-export function fetchMatches(region: string, puuid: string, start: number, signal?: AbortSignal): Promise<MatchPage> {
-  return request<MatchPage>(`/api/matches/${encodeURIComponent(region)}/${encodeURIComponent(puuid)}?start=${start}`, signal);
+export function fetchMatches(
+  region: string,
+  puuid: string,
+  start: number,
+  signal?: AbortSignal,
+  queue?: number | readonly number[],
+): Promise<MatchPage> {
+  const queueValue = queue === undefined ? "" : Array.isArray(queue) ? queue.join(",") : String(queue);
+  const queueParam = queueValue ? `&queue=${queueValue}` : "";
+  return request<MatchPage>(
+    `/api/matches/${encodeURIComponent(region)}/${encodeURIComponent(puuid)}?start=${start}${queueParam}`,
+    signal,
+  );
 }
 
 async function request<T>(url: string, signal?: AbortSignal): Promise<T> {

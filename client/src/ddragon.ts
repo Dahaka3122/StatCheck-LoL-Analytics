@@ -45,3 +45,22 @@ const base = (v: string) => `https://ddragon.leagueoflegends.com/cdn/${v}/img`;
 export const championIcon = (v: string, name: string) => `${base(v)}/champion/${championIconId(name)}.png`;
 export const itemIcon = (v: string, id: number) => `${base(v)}/item/${id}.png`;
 export const profileIcon = (v: string, id: number) => `${base(v)}/profileicon/${id}.png`;
+
+const RANKED_TIERS = new Set([
+  "iron",
+  "bronze",
+  "silver",
+  "gold",
+  "platinum",
+  "emerald",
+  "diamond",
+  "master",
+  "grandmaster",
+  "challenger",
+]);
+
+export function rankedEmblemIcon(tier: string): string | undefined {
+  const key = tier.trim().toLowerCase();
+  if (!RANKED_TIERS.has(key)) return undefined;
+  return `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/${key}.png`;
+}

@@ -3,13 +3,24 @@ import { matchModeLabel } from "../modes";
 import type { MatchSummary } from "../types";
 import { MatchCard } from "./MatchCard";
 
-const QUEUE_TABS: { value: string; label: string }[] = [
+export type QueueFilterValue = "ALL" | "Ranked Solo" | "Ranked Flex" | "ARAM" | "Arena";
+
+export const QUEUE_TABS: { value: QueueFilterValue; label: string; queueId?: number | readonly number[] }[] = [
   { value: "ALL", label: "All" },
-  { value: "Ranked Solo", label: "Ranked Solo" },
-  { value: "Ranked Flex", label: "Ranked Flex" },
-  { value: "ARAM", label: "ARAM" },
-  { value: "Arena", label: "Arena" },
+  { value: "Ranked Solo", label: "Ranked Solo", queueId: 420 },
+  { value: "Ranked Flex", label: "Ranked Flex", queueId: 440 },
+  { value: "ARAM", label: "ARAM", queueId: [450, 2400] },
+  { value: "Arena", label: "Arena", queueId: 1700 },
 ];
+
+function matchesQueueTab(match: MatchSummary, tab: QueueFilterValue): boolean {
+  if (tab === "ALL") return true;
+  const label = matchModeLabel(match.queueId, match.gameMode);
+  if (tab === "ARAM") {
+    return match.queueId === 450 || match.queueId === 2400 || label === "ARAM" || label === "ARAM: Mayhem";
+  }
+  return label === tab;
+}
 
 const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: "ALL", label: "All roles" },
@@ -23,13 +34,28 @@ const ROLE_OPTIONS: { value: string; label: string }[] = [
 export function MatchList({
   matches,
   version,
+  queueFilter,
+  onQueueFilterChange,
+  loadingMatches = false,
+  hasAnyMatches,
+  onSelectPlayer,
   children,
 }: {
   matches: MatchSummary[];
   version: string;
+  queueFilter?: QueueFilterValue;
+  onQueueFilterChange?: (queue: QueueFilterValue) => void;
+  loadingMatches?: boolean;
+  hasAnyMatches?: boolean;
+  onSelectPlayer?: (name: string, tag: string) => void;
   children?: ReactNode;
 }) {
-  const [queueFilter, setQueueFilter] = useState("ALL");
+  const isControlled = onQueueFilterChange !== undefined;
+  const [localQueueFilter, setLocalQueueFilter] = useState<QueueFilterValue>("ALL");
+  const activeQueue = isControlled ? (queueFilter ?? "ALL") : localQueueFilter;
+  const setActiveQueue = isControlled ? onQueueFilterChange : setLocalQueueFilter;
+  const activeLabel = QUEUE_TABS.find((t) => t.value === activeQueue)?.label ?? activeQueue;
+
   const [champQuery, setChampQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
 
@@ -39,17 +65,21 @@ export function MatchList({
 
   const normalizedChamp = champQuery.trim().toLowerCase();
   const filtered = matches.filter((m) => {
-    if (queueFilter !== "ALL" && matchModeLabel(m.queueId, m.gameMode) !== queueFilter) return false;
+    if (!isControlled && !matchesQueueTab(m, activeQueue)) {
+      return false;
+    }
     if (normalizedChamp && !m.championName.toLowerCase().includes(normalizedChamp)) return false;
     if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
     return true;
   });
 
   function resetFilters() {
-    setQueueFilter("ALL");
+    if (!isControlled) setLocalQueueFilter("ALL");
     setChampQuery("");
     setRoleFilter("ALL");
   }
+
+  const showFilters = (hasAnyMatches ?? matches.length > 0) || activeQueue !== "ALL" || loadingMatches;
 
   return (
     <section className="bg-surface px-5 py-4">
@@ -68,18 +98,18 @@ export function MatchList({
         )}
       </div>
 
-      {matches.length > 0 && (
+      {showFilters && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line">
           <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by queue">
             {QUEUE_TABS.map((tab) => {
-              const active = queueFilter === tab.value;
+              const active = activeQueue === tab.value;
               return (
                 <button
                   key={tab.value}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setQueueFilter(tab.value)}
+                  onClick={() => setActiveQueue(tab.value)}
                   className={`cursor-pointer border-b-2 px-2.5 pb-2 pt-1.5 text-xs font-semibold ${
                     active ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"
                   }`}
@@ -114,8 +144,16 @@ export function MatchList({
         </div>
       )}
 
-      {matches.length === 0 ? (
-        <p className="text-sm text-muted">No recent matches</p>
+      {loadingMatches && matches.length === 0 ? (
+        <p role="status" className="py-4 text-center text-xs text-muted">
+          Loading {activeLabel} matches...
+        </p>
+      ) : matches.length === 0 ? (
+        activeQueue === "ALL" ? (
+          <p className="text-sm text-muted">No recent matches</p>
+        ) : (
+          <p className="py-4 text-center text-xs text-muted">No {activeLabel} matches found.</p>
+        )
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-4 text-center">
           <p className="text-xs text-muted">No loaded matches match the selected filters.</p>
@@ -130,7 +168,7 @@ export function MatchList({
       ) : (
         <ul className="space-y-1.5">
           {filtered.map((m) => (
-            <MatchCard key={m.matchId} match={m} version={version} />
+            <MatchCard key={m.matchId} match={m} version={version} onSelectPlayer={onSelectPlayer} />
           ))}
         </ul>
       )}

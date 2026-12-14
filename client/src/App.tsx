@@ -69,6 +69,13 @@ export function App() {
     setLookup({ region, name, tag });
   }
 
+  function handleSelectMatchPlayer(region: string, name: string, tag: string) {
+    handleSearch(region, name, tag);
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   function handleToggleFavorite() {
     if (!profile) return;
     const next = toggleFavoriteProfile(favorites, profile);
@@ -140,7 +147,12 @@ export function App() {
               onToggleFavorite={handleToggleFavorite}
               onRefresh={() => void refetch()}
             />
-            <ProfileMatches key={`${profile.region}:${profile.puuid}`} profile={profile} dd={dd} />
+            <ProfileMatches
+              key={`${profile.region}:${profile.puuid}`}
+              profile={profile}
+              dd={dd}
+              onSelectPlayer={(name, tag) => handleSelectMatchPlayer(profile.region, name, tag)}
+            />
           </div>
         )}
       </main>

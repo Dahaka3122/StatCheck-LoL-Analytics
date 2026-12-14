@@ -74,8 +74,10 @@ export class RiotClient {
     return this.request(platformUrl(platform) + path, z.array(masterySchema));
   }
 
-  getMatchIds(host: RegionalHost, puuid: string, count = 10, start = 0): Promise<string[]> {
-    const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?start=${start}&count=${count}`;
+  getMatchIds(host: RegionalHost, puuid: string, count = 10, start = 0, queue?: number): Promise<string[]> {
+    const query = new URLSearchParams({ start: String(start), count: String(count) });
+    if (queue !== undefined) query.set("queue", String(queue));
+    const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?${query.toString()}`;
     return this.request(regionalUrl(host) + path, z.array(z.string()));
   }
 

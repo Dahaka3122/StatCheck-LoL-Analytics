@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { rankedEmblemIcon } from "../ddragon";
 import { formatTier } from "../format";
 import type { RankedInfo } from "../types";
 
@@ -5,6 +7,22 @@ const QUEUES: { queue: RankedInfo["queue"]; label: string }[] = [
   { queue: "SOLO", label: "Ranked Solo/Duo" },
   { queue: "FLEX", label: "Ranked Flex" },
 ];
+
+function RankEmblem({ tier, label }: { tier: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = rankedEmblemIcon(tier);
+  if (!src || failed) return null;
+
+  return (
+    <img
+      src={src}
+      alt={`${label} emblem`}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="-my-1 h-[52px] w-[52px] shrink-0 object-contain"
+    />
+  );
+}
 
 export function RankedCard({ ranked }: { ranked: RankedInfo[] }) {
   if (ranked.length === 0) {
@@ -32,13 +50,18 @@ export function RankedCard({ ranked }: { ranked: RankedInfo[] }) {
                       <span className="text-muted">WR</span>
                     </span>
                   </div>
-                  <p className="text-[17px] font-extrabold tracking-tight text-ink">
-                    {formatTier(entry.tier, entry.rank)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-2">
-                    <strong className="font-bold text-ink">{entry.lp} LP</strong> · {entry.wins}W{" "}
-                    {entry.losses}L
-                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[17px] font-extrabold tracking-tight text-ink">
+                        {formatTier(entry.tier, entry.rank)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-2">
+                        <strong className="font-bold text-ink">{entry.lp} LP</strong> · {entry.wins}W{" "}
+                        {entry.losses}L
+                      </p>
+                    </div>
+                    <RankEmblem key={entry.tier} tier={entry.tier} label={formatTier(entry.tier, entry.rank)} />
+                  </div>
                 </div>
                 <div className="mt-2.5">
                   <div className="flex h-1 overflow-hidden rounded-full bg-defeat" aria-hidden>

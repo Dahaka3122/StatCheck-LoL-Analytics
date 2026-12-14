@@ -114,4 +114,28 @@ describe("GET /api/matches/:region/:puuid", () => {
     expect((await app.inject({ method: "GET", url: "/api/matches/euw1/p?start=10" })).statusCode).toBe(429);
     await app.close();
   });
+  it("forwards an optional queue filter and rejects invalid queue values", async () => {
+    const getMatchPage = vi.fn().mockResolvedValue({ matches: [], nextStart: null });
+    const app = buildApp({ getProfile: vi.fn(), getMatchPage });
+    const ok = await app.inject({ method: "GET", url: "/api/matches/eun1/player-1?start=0&queue=420" });
+    expect(ok.statusCode).toBe(200);
+    expect(getMatchPage).toHaveBeenCalledWith("eun1", "player-1", 0, 420);
+    for (const queue of ["0", "-420", "abc", ""]) {
+      expect((await app.inject({ method: "GET", url: `/api/matches/eun1/player-1?start=0&queue=${queue}` })).statusCode).toBe(400);
+    }
+    expect(getMatchPage).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+  it("forwards multi-queue lists and rejects malformed multi-queue queries", async () => {
+    const getMatchPage = vi.fn().mockResolvedValue({ matches: [], nextStart: null });
+    const app = buildApp({ getProfile: vi.fn(), getMatchPage });
+    const ok = await app.inject({ method: "GET", url: "/api/matches/eun1/player-1?start=0&queue=450,2400" });
+    expect(ok.statusCode).toBe(200);
+    expect(getMatchPage).toHaveBeenCalledWith("eun1", "player-1", 0, [450, 2400]);
+    for (const queue of ["450,", "450,0", "450,abc", "1,2,3,4,5,6"]) {
+      expect((await app.inject({ method: "GET", url: `/api/matches/eun1/player-1?start=0&queue=${queue}` })).statusCode).toBe(400);
+    }
+    expect(getMatchPage).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
 });

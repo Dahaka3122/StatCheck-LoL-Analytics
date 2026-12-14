@@ -109,3 +109,9 @@ it("requests ten match IDs at the specified offset", async () => {
   await client.getMatchIds("europe", "player", 10, 90);
   expect(fetchImpl.mock.calls[0]?.[0]).toBe("https://europe.api.riotgames.com/lol/match/v5/matches/by-puuid/player/ids?start=90&count=10");
 });
+
+it("appends the queue filter only when requested", async () => {
+  const { client, fetchImpl } = setup([jsonResponse(["EUW1_1"])]);
+  await client.getMatchIds("europe", "player", 10, 0, 420);
+  expect(fetchImpl.mock.calls[0]?.[0]).toBe("https://europe.api.riotgames.com/lol/match/v5/matches/by-puuid/player/ids?start=0&count=10&queue=420");
+});

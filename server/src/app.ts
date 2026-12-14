@@ -32,11 +32,28 @@ export function buildApp(profiles: Pick<ProfileService, "getProfile" | "getMatch
       region: z.string().refine(isPlatform),
       puuid: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),
     }).safeParse(request.params);
-    const query = z.object({ start: z.string().regex(/^(?:0|[1-9]0)$/).transform(Number) }).safeParse(request.query);
+    const query = z
+      .object({
+        start: z.string().regex(/^(?:0|[1-9]0)$/).transform(Number),
+        queue: z
+          .string()
+          .regex(/^[1-9]\d{0,4}(?:,[1-9]\d{0,4}){0,4}$/)
+          .transform((value) => [...new Set(value.split(",").map(Number))])
+          .optional(),
+      })
+      .safeParse(request.query);
     if (!params.success || !query.success) {
-      return reply.code(400).send({ error: "Invalid region, player or match offset" });
+      return reply.code(400).send({ error: "Invalid region, player, match offset or queue" });
     }
-    return profiles.getMatchPage(params.data.region as Parameters<ProfileService["getMatchPage"]>[0], params.data.puuid, query.data.start);
+    const region = params.data.region as Parameters<ProfileService["getMatchPage"]>[0];
+    const queues = query.data.queue;
+    if (!queues) return profiles.getMatchPage(region, params.data.puuid, query.data.start);
+    return profiles.getMatchPage(
+      region,
+      params.data.puuid,
+      query.data.start,
+      queues.length === 1 ? queues[0]! : queues,
+    );
   });
 
   app.setErrorHandler((err, _request, reply) => {

@@ -350,4 +350,54 @@ describe("ProfileService match pagination", () => {
     for (const start of [-10, 100, 1, 1.5, NaN]) await expect(service.getMatchPage("euw1", "me", start)).rejects.toThrow("Invalid match offset");
     expect(riot.getMatchIds).not.toHaveBeenCalled();
   });
+  it("forwards queue filter, caches separately per queue, and reuses cached raw matches", async () => {
+    const riot = fakeRiot();
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache());
+    const unfiltered = await service.getMatchPage("euw1", "me", 0);
+    const soloOnly = await service.getMatchPage("euw1", "me", 0, 420);
+    await service.getMatchPage("euw1", "me", 0, 420);
+    expect(unfiltered.matches).toHaveLength(3);
+    expect(soloOnly.matches).toHaveLength(3);
+    expect(riot.getMatchIds).toHaveBeenNthCalledWith(1, "europe", "me", 10, 0);
+    expect(riot.getMatchIds).toHaveBeenNthCalledWith(2, "europe", "me", 10, 0, 420);
+    expect(riot.getMatchIds).toHaveBeenCalledTimes(2);
+    expect(riot.getMatch).toHaveBeenCalledTimes(3);
+  });
+  it("rejects invalid queue filters without calling Riot", async () => {
+    const riot = fakeRiot();
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache());
+    for (const queue of [0, -1, 1.5, NaN, [], [450, 0], [1, 2, 3, 4, 5, 6]]) {
+      await expect(service.getMatchPage("euw1", "me", 0, queue)).rejects.toThrow("Invalid match queue");
+    }
+    expect(riot.getMatchIds).not.toHaveBeenCalled();
+  });
+  it("merges multi-queue match IDs chronologically and paginates ten matches at a time", async () => {
+    const riot = fakeRiot();
+    const aramIds = ["EUW1_19", "EUW1_17", "EUW1_15", "EUW1_13", "EUW1_11", "EUW1_9"];
+    const mayhemIds = ["EUW1_20", "EUW1_18", "EUW1_16", "EUW1_14", "EUW1_12", "EUW1_10"];
+    riot.getMatchIds.mockImplementation(async (_host: string, _puuid: string, _count: number, _start: number, queue?: number) => {
+      if (queue === 450) return aramIds;
+      if (queue === 2400) return mayhemIds;
+      return [];
+    });
+    riot.getMatch.mockImplementation(async (_host: string, id: string) => {
+      const n = Number(id.split("_")[1]);
+      return makeMatch(id, n * 1000, {}, 1200);
+    });
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache());
+
+    const page1 = await service.getMatchPage("euw1", "me", 0, [450, 2400]);
+    expect(riot.getMatchIds).toHaveBeenNthCalledWith(1, "europe", "me", 100, 0, 450);
+    expect(riot.getMatchIds).toHaveBeenNthCalledWith(2, "europe", "me", 100, 0, 2400);
+    expect(page1.matches.map((m) => m.matchId)).toEqual([
+      "EUW1_20", "EUW1_19", "EUW1_18", "EUW1_17", "EUW1_16",
+      "EUW1_15", "EUW1_14", "EUW1_13", "EUW1_12", "EUW1_11",
+    ]);
+    expect(page1.nextStart).toBe(10);
+
+    const page2 = await service.getMatchPage("euw1", "me", 10, [450, 2400]);
+    expect(riot.getMatchIds).toHaveBeenCalledTimes(2);
+    expect(page2.matches.map((m) => m.matchId)).toEqual(["EUW1_10", "EUW1_9"]);
+    expect(page2.nextStart).toBeNull();
+  });
 });

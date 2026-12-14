@@ -62,3 +62,21 @@ it("requests a match page with its offset and cancellation signal", async () => 
   expect(await fetchMatches("euw1", "player", 10, signal)).toEqual(body);
   expect(fetchMock).toHaveBeenCalledWith("/api/matches/euw1/player?start=10", { signal });
 });
+
+it("requests a queue-filtered match page when a queue id is provided", async () => {
+  const body = { matches: [], nextStart: null };
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
+  vi.stubGlobal("fetch", fetchMock);
+  const signal = new AbortController().signal;
+  expect(await fetchMatches("euw1", "player", 0, signal, 420)).toEqual(body);
+  expect(fetchMock).toHaveBeenCalledWith("/api/matches/euw1/player?start=0&queue=420", { signal });
+});
+
+it("requests a multi-queue match page when an array of queue ids is provided", async () => {
+  const body = { matches: [], nextStart: null };
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
+  vi.stubGlobal("fetch", fetchMock);
+  const signal = new AbortController().signal;
+  expect(await fetchMatches("euw1", "player", 0, signal, [450, 2400])).toEqual(body);
+  expect(fetchMock).toHaveBeenCalledWith("/api/matches/euw1/player?start=0&queue=450,2400", { signal });
+});

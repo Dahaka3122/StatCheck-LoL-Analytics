@@ -90,4 +90,106 @@ describe("App navigation, theme, favorites, and recent searches", () => {
     expect(within(quickAccess).getByText("No recent searches yet.")).toBeTruthy();
     expect(within(quickAccess).getByText("Emerald II")).toBeTruthy();
   });
+
+  it("navigates to a clicked participant profile from an expanded match", async () => {
+    const profileWithMatch: Profile = {
+      ...sampleProfile,
+      matches: [
+        {
+          matchId: "EUW1_99",
+          queueId: 420,
+          gameMode: "CLASSIC",
+          playedAt: 1_000_000,
+          durationSec: 1800,
+          win: true,
+          championName: "Orianna",
+          champLevel: 16,
+          role: "MIDDLE",
+          kills: 8,
+          deaths: 2,
+          assists: 7,
+          kda: 7.5,
+          cs: 210,
+          csPerMin: 7,
+          visionScore: 22,
+          damage: 25000,
+          gold: 13500,
+          items: [0, 0, 0, 0, 0, 0, 3340],
+          placement: null,
+          teams: [
+            { teamId: 100, placement: null, win: true, kills: 15, deaths: 5, assists: 12, gold: 32000, damage: 45000 },
+          ],
+          participants: [
+            {
+              name: "Kestrel",
+              tag: "EUW",
+              isSelf: true,
+              championName: "Orianna",
+              champLevel: 16,
+              teamId: 100,
+              placement: null,
+              role: "MIDDLE",
+              win: true,
+              kills: 8,
+              deaths: 2,
+              assists: 7,
+              kda: 7.5,
+              cs: 210,
+              visionScore: 22,
+              damage: 25000,
+              damageShare: 55.6,
+              gold: 13500,
+              items: [0, 0, 0, 0, 0, 0, 3340],
+            },
+            {
+              name: "BlueTop",
+              tag: "EUW",
+              isSelf: false,
+              championName: "Garen",
+              champLevel: 16,
+              teamId: 100,
+              placement: null,
+              role: "TOP",
+              win: true,
+              kills: 7,
+              deaths: 3,
+              assists: 5,
+              kda: 4,
+              cs: 190,
+              visionScore: 15,
+              damage: 20000,
+              damageShare: 44.4,
+              gold: 12000,
+              items: [0, 0, 0, 0, 0, 0, 3340],
+            },
+          ],
+        },
+      ],
+    };
+    const nextProfile: Profile = {
+      region: "euw1",
+      puuid: "p-bluetop",
+      gameName: "BlueTop",
+      tagLine: "EUW",
+      level: 190,
+      profileIconId: 100,
+      ranked: [{ queue: "SOLO", tier: "DIAMOND", rank: "IV", lp: 17, wins: 86, losses: 104, winrate: 45 }],
+      topMastery: [],
+      matches: [],
+      nextStart: null,
+    };
+    vi.mocked(fetchProfile)
+      .mockResolvedValueOnce(profileWithMatch)
+      .mockResolvedValueOnce(nextProfile);
+
+    renderApp();
+    fireEvent.change(screen.getByLabelText("Riot ID"), { target: { value: "Kestrel#EUW" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "BlueTop" }));
+
+    expect(await screen.findByText("Diamond IV")).toBeTruthy();
+    expect(fetchProfile).toHaveBeenNthCalledWith(2, "euw1", "BlueTop", "EUW");
+  });
 });

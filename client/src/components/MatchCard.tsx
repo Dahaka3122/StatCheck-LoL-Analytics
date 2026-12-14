@@ -10,9 +10,10 @@ interface Props {
   match: MatchSummary;
   version: string;
   now?: number;
+  onSelectPlayer?: (name: string, tag: string) => void;
 }
 
-export function MatchCard({ match: m, version, now }: Props) {
+export function MatchCard({ match: m, version, now, onSelectPlayer }: Props) {
   const [open, setOpen] = useState(false);
   const tone = m.win
     ? "bg-victory-row shadow-[inset_3px_0_0_var(--color-victory)]"
@@ -116,7 +117,7 @@ export function MatchCard({ match: m, version, now }: Props) {
 
       {open && (
         <div id={detailsId} className="ml-[3px] border-t border-line bg-surface px-2.5 py-2.5">
-          <MatchDetails match={m} version={version} />
+          <MatchDetails match={m} version={version} onSelectPlayer={onSelectPlayer} />
         </div>
       )}
     </li>

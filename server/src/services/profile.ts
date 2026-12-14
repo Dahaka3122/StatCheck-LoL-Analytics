@@ -1,6 +1,6 @@
 import type { Cache } from "../cache.js";
 import type { RiotClient } from "../riot/client.js";
-import { regionalHostFor, type Platform } from "../riot/regions.js";
+import { regionalHostFor, type Platform, type RegionalHost } from "../riot/regions.js";
 import type { RiotMatch, RiotParticipant } from "../riot/types.js";
 
 // This is what the frontend receives. Keep this small and stable, the UI depends on it.
@@ -202,27 +202,93 @@ export function summarizeMatch(match: RiotMatch, puuid: string): MatchSummary | 
   };
 }
 
+const MATCH_ID_PATTERN = /^([A-Z0-9]+)_(\d+)$/;
+
+function parseMatchId(id: string): { platform: string; num: bigint } | null {
+  const match = MATCH_ID_PATTERN.exec(id);
+  if (!match) return null;
+  return { platform: match[1]!, num: BigInt(match[2]!) };
+}
+
+function mergeMatchIds(lists: string[][]): string[] {
+  const entries: { id: string; parsed: { platform: string; num: bigint } | null; index: number }[] = [];
+  const seen = new Set<string>();
+  for (const list of lists) {
+    for (let index = 0; index < list.length; index++) {
+      const id = list[index]!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      entries.push({ id, parsed: parseMatchId(id), index });
+    }
+  }
+  const firstPlatform = entries[0]?.parsed?.platform;
+  const samePlatform = Boolean(firstPlatform) && entries.every((e) => e.parsed?.platform === firstPlatform);
+  entries.sort((a, b) => {
+    if (samePlatform) {
+      return b.parsed!.num > a.parsed!.num ? 1 : b.parsed!.num < a.parsed!.num ? -1 : 0;
+    }
+    return a.index - b.index;
+  });
+  return entries.map((e) => e.id).slice(0, 100);
+}
+
 export class ProfileService {
   constructor(
     private readonly riot: RiotClient,
     private readonly cache: Cache,
   ) {}
 
-  async getMatchPage(platform: Platform, puuid: string, start = 0): Promise<MatchPage> {
+  private async fetchMatch(host: RegionalHost, matchId: string): Promise<RiotMatch> {
+    const key = `match:${host}:${matchId}`;
+    const cached = await this.cache.get<RiotMatch>(key);
+    if (cached) return cached;
+    const match = await this.riot.getMatch(host, matchId);
+    await this.cache.set(key, match, PROFILE_TTL_MS);
+    return match;
+  }
+
+  async getMatchPage(platform: Platform, puuid: string, start = 0, queue?: number | number[]): Promise<MatchPage> {
     if (!Number.isInteger(start) || start < 0 || start > 90 || start % 10 !== 0) {
       throw new RangeError("Invalid match offset");
     }
-    const key = `matches:${platform}:${puuid}:${start}`;
+    let queues: number[] = [];
+    if (queue !== undefined) {
+      const raw = Array.isArray(queue) ? queue : [queue];
+      if (raw.length === 0 || raw.length > 5 || raw.some((q) => !Number.isInteger(q) || q <= 0)) {
+        throw new RangeError("Invalid match queue");
+      }
+      queues = [...new Set(raw)].sort((a, b) => a - b);
+    }
+    const queueKey = queues.length === 0 ? "" : `:q${queues.join(",")}`;
+    const key = `matches:${platform}:${puuid}${queueKey}:${start}`;
     const cached = await this.cache.get<MatchPage>(key);
     if (cached) return cached;
     const host = regionalHostFor(platform);
-    const ids = await this.riot.getMatchIds(host, puuid, 10, start);
-    const matches = await Promise.all(ids.map((id) => this.riot.getMatch(host, id)));
+    let ids: string[];
+    let nextStart: number | null;
+    if (queues.length === 0) {
+      ids = await this.riot.getMatchIds(host, puuid, 10, start);
+      nextStart = ids.length < 10 || start + 10 >= 100 ? null : start + 10;
+    } else if (queues.length === 1) {
+      ids = await this.riot.getMatchIds(host, puuid, 10, start, queues[0]!);
+      nextStart = ids.length < 10 || start + 10 >= 100 ? null : start + 10;
+    } else {
+      const idsKey = `matchIds:${platform}:${puuid}:q${queues.join(",")}`;
+      let allIds = await this.cache.get<string[]>(idsKey);
+      if (!allIds) {
+        const lists = await Promise.all(queues.map((q) => this.riot.getMatchIds(host, puuid, 100, 0, q)));
+        allIds = mergeMatchIds(lists);
+        await this.cache.set(idsKey, allIds, PROFILE_TTL_MS);
+      }
+      ids = allIds.slice(start, start + 10);
+      nextStart = start + 10 < allIds.length && start + 10 < 100 ? start + 10 : null;
+    }
+    const matches = await Promise.all(ids.map((id) => this.fetchMatch(host, id)));
     const page: MatchPage = {
       matches: matches.map((match) => summarizeMatch(match, puuid))
         .filter((match): match is MatchSummary => match !== undefined)
         .sort((a, b) => b.playedAt - a.playedAt),
-      nextStart: ids.length < 10 || start + 10 >= 100 ? null : start + 10,
+      nextStart,
     };
     await this.cache.set(key, page, PROFILE_TTL_MS);
     return page;
