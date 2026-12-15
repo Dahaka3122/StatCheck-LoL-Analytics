@@ -18,6 +18,7 @@ function createInitialHistories(profile: Profile): Record<QueueFilterValue, Queu
     ALL: { matches: profile.matches, nextStart: profile.nextStart, loaded: true },
     "Ranked Solo": { matches: [], nextStart: 0, loaded: false },
     "Ranked Flex": { matches: [], nextStart: 0, loaded: false },
+    "Ranked 5s": { matches: [], nextStart: 0, loaded: false },
     ARAM: { matches: [], nextStart: 0, loaded: false },
     Arena: { matches: [], nextStart: 0, loaded: false },
   };

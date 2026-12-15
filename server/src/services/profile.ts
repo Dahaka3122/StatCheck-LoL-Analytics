@@ -1,5 +1,7 @@
 import type { Cache } from "../cache.js";
+import { currentRequestSignal } from "../requestSignal.js";
 import type { RiotClient } from "../riot/client.js";
+import { createAbortError } from "../riot/rateLimiter.js";
 import { regionalHostFor, type Platform, type RegionalHost } from "../riot/regions.js";
 import type { RiotMatch, RiotParticipant } from "../riot/types.js";
 
@@ -96,6 +98,7 @@ export interface Profile extends MatchPage {
 }
 
 const PROFILE_TTL_MS = 2 * 60_000;
+const MATCH_TTL_MS = 24 * 60 * 60_000;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -107,7 +110,7 @@ const roleRank = (role: string) => {
 };
 
 
-const groupId = (p: RiotParticipant) => p.playerSubteamId || p.teamId;
+const groupId = (p: RiotParticipant) => p.playerSubteamId || p.subteamPlacement || p.teamId;
 const placementOf = (p: RiotParticipant): number | null => p.subteamPlacement || null;
 
 function summarizeParticipant(p: RiotParticipant, puuid: string, teamDamage: number): ParticipantSummary {
@@ -238,16 +241,27 @@ export class ProfileService {
     private readonly cache: Cache,
   ) {}
 
-  private async fetchMatch(host: RegionalHost, matchId: string): Promise<RiotMatch> {
+  private async fetchMatch(host: RegionalHost, matchId: string, signal?: AbortSignal): Promise<RiotMatch> {
     const key = `match:${host}:${matchId}`;
     const cached = await this.cache.get<RiotMatch>(key);
     if (cached) return cached;
-    const match = await this.riot.getMatch(host, matchId);
-    await this.cache.set(key, match, PROFILE_TTL_MS);
+    const activeSignal = signal ?? currentRequestSignal();
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
+    const match = signal
+      ? await this.riot.getMatch(host, matchId, signal)
+      : await this.riot.getMatch(host, matchId);
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
+    await this.cache.set(key, match, MATCH_TTL_MS);
     return match;
   }
 
-  async getMatchPage(platform: Platform, puuid: string, start = 0, queue?: number | number[]): Promise<MatchPage> {
+  async getMatchPage(
+    platform: Platform,
+    puuid: string,
+    start = 0,
+    queue?: number | number[],
+    signal?: AbortSignal,
+  ): Promise<MatchPage> {
     if (!Number.isInteger(start) || start < 0 || start > 90 || start % 10 !== 0) {
       throw new RangeError("Invalid match offset");
     }
@@ -263,27 +277,41 @@ export class ProfileService {
     const key = `matches:${platform}:${puuid}${queueKey}:${start}`;
     const cached = await this.cache.get<MatchPage>(key);
     if (cached) return cached;
+    const activeSignal = signal ?? currentRequestSignal();
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
     const host = regionalHostFor(platform);
     let ids: string[];
     let nextStart: number | null;
     if (queues.length === 0) {
-      ids = await this.riot.getMatchIds(host, puuid, 10, start);
+      ids = signal
+        ? await this.riot.getMatchIds(host, puuid, 10, start, undefined, signal)
+        : await this.riot.getMatchIds(host, puuid, 10, start);
       nextStart = ids.length < 10 || start + 10 >= 100 ? null : start + 10;
     } else if (queues.length === 1) {
-      ids = await this.riot.getMatchIds(host, puuid, 10, start, queues[0]!);
+      ids = signal
+        ? await this.riot.getMatchIds(host, puuid, 10, start, queues[0]!, signal)
+        : await this.riot.getMatchIds(host, puuid, 10, start, queues[0]!);
       nextStart = ids.length < 10 || start + 10 >= 100 ? null : start + 10;
     } else {
       const idsKey = `matchIds:${platform}:${puuid}:q${queues.join(",")}`;
       let allIds = await this.cache.get<string[]>(idsKey);
       if (!allIds) {
-        const lists = await Promise.all(queues.map((q) => this.riot.getMatchIds(host, puuid, 100, 0, q)));
+        const lists = await Promise.all(
+          queues.map((q) =>
+            signal
+              ? this.riot.getMatchIds(host, puuid, 100, 0, q, signal)
+              : this.riot.getMatchIds(host, puuid, 100, 0, q),
+          ),
+        );
+        if (activeSignal?.aborted) throw createAbortError(activeSignal);
         allIds = mergeMatchIds(lists);
         await this.cache.set(idsKey, allIds, PROFILE_TTL_MS);
       }
       ids = allIds.slice(start, start + 10);
       nextStart = start + 10 < allIds.length && start + 10 < 100 ? start + 10 : null;
     }
-    const matches = await Promise.all(ids.map((id) => this.fetchMatch(host, id)));
+    const matches = await Promise.all(ids.map((id) => this.fetchMatch(host, id, signal)));
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
     const page: MatchPage = {
       matches: matches.map((match) => summarizeMatch(match, puuid))
         .filter((match): match is MatchSummary => match !== undefined)
@@ -294,19 +322,31 @@ export class ProfileService {
     return page;
   }
 
-  async getProfile(platform: Platform, gameName: string, tagLine: string): Promise<Profile> {
+  async getProfile(platform: Platform, gameName: string, tagLine: string, signal?: AbortSignal): Promise<Profile> {
     const key = `profile:${platform}:${gameName.toLowerCase()}#${tagLine.toLowerCase()}`;
     const cached = await this.cache.get<Profile>(key);
     if (cached) return cached;
 
-    const account = await this.riot.getAccountByRiotId(platform, gameName, tagLine);
+    const activeSignal = signal ?? currentRequestSignal();
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
+
+    const account = signal
+      ? await this.riot.getAccountByRiotId(platform, gameName, tagLine, signal)
+      : await this.riot.getAccountByRiotId(platform, gameName, tagLine);
 
     const [summoner, entries, mastery, page] = await Promise.all([
-      this.riot.getSummonerByPuuid(platform, account.puuid),
-      this.riot.getRankedEntries(platform, account.puuid),
-      this.riot.getTopMastery(platform, account.puuid, 3),
-      this.getMatchPage(platform, account.puuid),
+      signal
+        ? this.riot.getSummonerByPuuid(platform, account.puuid, signal)
+        : this.riot.getSummonerByPuuid(platform, account.puuid),
+      signal
+        ? this.riot.getRankedEntries(platform, account.puuid, signal)
+        : this.riot.getRankedEntries(platform, account.puuid),
+      signal
+        ? this.riot.getTopMastery(platform, account.puuid, 3, signal)
+        : this.riot.getTopMastery(platform, account.puuid, 3),
+      this.getMatchPage(platform, account.puuid, 0, undefined, signal),
     ]);
+    if (activeSignal?.aborted) throw createAbortError(activeSignal);
 
     const ranked: RankedInfo[] = entries.flatMap((e) => {
       const queue = e.queueType === "RANKED_SOLO_5x5" ? "SOLO" : e.queueType === "RANKED_FLEX_SR" ? "FLEX" : undefined;

@@ -21,7 +21,20 @@ export function matchModeLabel(queueId: number, gameMode: string): string {
   return GAME_MODE_NAMES[gameMode] ?? gameMode;
 }
 
-export const isArena = (gameMode: string): boolean => gameMode === "CHERRY";
+export const ARENA_QUEUE_IDS = [1700, 1710, 1750] as const;
+
+export const isArena = (gameMode: string, queueId?: number): boolean =>
+  gameMode === "CHERRY" || (queueId !== undefined && (ARENA_QUEUE_IDS as readonly number[]).includes(queueId));
+
+export function arenaFormatLabel(teamsCount: number, teamSizes: number[]): string | null {
+  if (teamsCount < 4 || teamSizes.length !== teamsCount) return null;
+  const perTeam = teamSizes[0];
+  if (!perTeam || !teamSizes.every((size) => size === perTeam)) return null;
+  if (perTeam === 3 && teamsCount === 6) return "Arena 3x6 · 6 teams · 3 players per team";
+  if (perTeam === 2 && teamsCount === 8) return "Arena 2x8 · 8 teams · 2 players per team";
+  if (perTeam === 2 && teamsCount === 4) return "Arena 2x4 · 4 teams · 2 players per team";
+  return null;
+}
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 22 -> "22nd" */
 export function ordinal(n: number): string {

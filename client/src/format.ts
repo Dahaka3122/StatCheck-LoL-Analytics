@@ -44,11 +44,13 @@ const QUEUE_NAMES: Record<number, string> = {
   480: "Swiftplay",
   490: "Quickplay",
   700: "Clash",
+  710: "Ranked 5s",
   900: "ARURF",
   1020: "One for All",
   1400: "Ultimate Spellbook",
   1700: "Arena",
   1710: "Arena",
+  1750: "Arena 3x6",
   1900: "Pick URF",
   2400: "ARAM: Mayhem",
 };

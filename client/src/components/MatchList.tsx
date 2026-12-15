@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from "react";
-import { matchModeLabel } from "../modes";
+import { ARENA_QUEUE_IDS, isArena, matchModeLabel } from "../modes";
 import type { MatchSummary } from "../types";
 import { MatchCard } from "./MatchCard";
 
-export type QueueFilterValue = "ALL" | "Ranked Solo" | "Ranked Flex" | "ARAM" | "Arena";
+export type QueueFilterValue = "ALL" | "Ranked Solo" | "Ranked Flex" | "Ranked 5s" | "ARAM" | "Arena";
 
 export const QUEUE_TABS: { value: QueueFilterValue; label: string; queueId?: number | readonly number[] }[] = [
   { value: "ALL", label: "All" },
   { value: "Ranked Solo", label: "Ranked Solo", queueId: 420 },
   { value: "Ranked Flex", label: "Ranked Flex", queueId: 440 },
+  { value: "Ranked 5s", label: "Ranked 5s", queueId: 710 },
   { value: "ARAM", label: "ARAM", queueId: [450, 2400] },
-  { value: "Arena", label: "Arena", queueId: 1700 },
+  { value: "Arena", label: "Arena", queueId: ARENA_QUEUE_IDS },
 ];
 
 function matchesQueueTab(match: MatchSummary, tab: QueueFilterValue): boolean {
@@ -18,6 +19,9 @@ function matchesQueueTab(match: MatchSummary, tab: QueueFilterValue): boolean {
   const label = matchModeLabel(match.queueId, match.gameMode);
   if (tab === "ARAM") {
     return match.queueId === 450 || match.queueId === 2400 || label === "ARAM" || label === "ARAM: Mayhem";
+  }
+  if (tab === "Arena") {
+    return isArena(match.gameMode, match.queueId) || label === "Arena" || label === "Arena 3x6";
   }
   return label === tab;
 }

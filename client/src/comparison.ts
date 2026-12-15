@@ -1,3 +1,4 @@
+import { isArena } from "./modes";
 import type { MatchSummary } from "./types";
 
 export interface MatchAverages {
@@ -31,8 +32,8 @@ function summarize(matches: MatchSummary[]): MatchAverages {
     wins,
     losses: matches.length - wins,
     winrate: (wins / matches.length) * 100,
-    csPerMin: average(matches.map((m) => m.gameMode !== "CHERRY" && m.durationSec > 0 ? m.csPerMin : null)),
-    vision: average(matches.map((m) => m.gameMode !== "CHERRY" ? m.visionScore : null)),
+    csPerMin: average(matches.map((m) => (!isArena(m.gameMode, m.queueId) && m.durationSec > 0 ? m.csPerMin : null))),
+    vision: average(matches.map((m) => (!isArena(m.gameMode, m.queueId) ? m.visionScore : null))),
     killParticipation: average(shares.map((share) => share.kills)),
     damageShare: average(shares.map((share) => share.damage)),
   };

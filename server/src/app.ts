@@ -1,7 +1,9 @@
 import cors from "@fastify/cors";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import { runWithRequestSignal } from "./requestSignal.js";
 import { RiotApiError } from "./riot/client.js";
+import { isAbortError } from "./riot/rateLimiter.js";
 import { isPlatform } from "./riot/regions.js";
 import type { ProfileService } from "./services/profile.js";
 
@@ -10,6 +12,26 @@ const paramsSchema = z.object({
   name: z.string().min(3).max(16),
   tag: z.string().min(2).max(5),
 });
+
+async function withDisconnectAbort<T>(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  if (request.raw.aborted || reply.raw.destroyed) {
+    controller.abort();
+  }
+  const onClose = () => {
+    if (!reply.raw.writableEnded) controller.abort();
+  };
+  reply.raw.once("close", onClose);
+  try {
+    return await runWithRequestSignal(controller.signal, fn);
+  } finally {
+    reply.raw.off("close", onClose);
+  }
+}
 
 export function buildApp(profiles: Pick<ProfileService, "getProfile" | "getMatchPage">): FastifyInstance {
   const app = Fastify({ logger: false });
@@ -24,7 +46,9 @@ export function buildApp(profiles: Pick<ProfileService, "getProfile" | "getMatch
     }
     const { region, name, tag } = parsed.data;
 
-    return profiles.getProfile(region as Parameters<ProfileService["getProfile"]>[0], name, tag);
+    return withDisconnectAbort(request, reply, () =>
+      profiles.getProfile(region as Parameters<ProfileService["getProfile"]>[0], name, tag),
+    );
   });
 
   app.get("/api/matches/:region/:puuid", async (request, reply) => {
@@ -47,16 +71,23 @@ export function buildApp(profiles: Pick<ProfileService, "getProfile" | "getMatch
     }
     const region = params.data.region as Parameters<ProfileService["getMatchPage"]>[0];
     const queues = query.data.queue;
-    if (!queues) return profiles.getMatchPage(region, params.data.puuid, query.data.start);
-    return profiles.getMatchPage(
-      region,
-      params.data.puuid,
-      query.data.start,
-      queues.length === 1 ? queues[0]! : queues,
+    return withDisconnectAbort(request, reply, () =>
+      !queues
+        ? profiles.getMatchPage(region, params.data.puuid, query.data.start)
+        : profiles.getMatchPage(
+            region,
+            params.data.puuid,
+            query.data.start,
+            queues.length === 1 ? queues[0]! : queues,
+          ),
     );
   });
 
   app.setErrorHandler((err, _request, reply) => {
+    if (isAbortError(err)) {
+      if (reply.raw.destroyed || reply.raw.writableEnded) return;
+      return reply.code(499).send({ error: "Request cancelled" });
+    }
     if (err instanceof RiotApiError) {
       if (err.status === 404) return reply.code(404).send({ error: "Player not found" });
       if (err.status === 429) return reply.code(429).send({ error: "Riot rate limit hit, try again shortly" });

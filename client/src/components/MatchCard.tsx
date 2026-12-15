@@ -19,7 +19,7 @@ export function MatchCard({ match: m, version, now, onSelectPlayer }: Props) {
     ? "bg-victory-row shadow-[inset_3px_0_0_var(--color-victory)]"
     : "bg-defeat-row shadow-[inset_3px_0_0_var(--color-defeat)]";
   const detailsId = `details-${m.matchId}`;
-  const arena = isArena(m.gameMode);
+  const arena = isArena(m.gameMode, m.queueId);
 
   const self = m.participants.find((p) => p.isSelf);
   const team = self && m.teams.find((t) => t.teamId === self.teamId);

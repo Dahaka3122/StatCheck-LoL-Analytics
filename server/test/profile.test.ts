@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryCache } from "../src/cache.js";
 import type { RiotClient } from "../src/riot/client.js";
+import { isAbortError } from "../src/riot/rateLimiter.js";
 import { ProfileService, summarizeMatch } from "../src/services/profile.js";
-import { makeMatch, makeMatchWith, makeParticipant } from "./helpers.js";
+import { fakeClock, makeMatch, makeMatchWith, makeParticipant } from "./helpers.js";
 
 describe("summarizeMatch", () => {
   it("computes KDA, CS and CS/min for the requested player", () => {
@@ -230,6 +231,29 @@ describe("summarizeMatch: Arena with trios (6 teams of 3)", () => {
   it("reports the profile owner's placement", () => {
     expect(summary.placement).toBe(5);
   });
+
+  it("still splits 6 teams of 3 by subteamPlacement when playerSubteamId is omitted or 0", () => {
+    const fallbackPlayers = [1, 2, 3, 4, 5, 6].flatMap((place) =>
+      [0, 1, 2].map((slot) =>
+        makeParticipant({
+          puuid: place === 2 && slot === 0 ? "me" : `t${place}p${slot}`,
+          riotIdGameName: `T${place}P${slot}`,
+          teamId: place <= 3 ? 100 : 200,
+          teamPosition: "",
+          playerSubteamId: 0,
+          subteamPlacement: place,
+          win: place <= 3,
+        }),
+      ),
+    );
+    const s = summarizeMatch(makeMatchWith("EUW1_T_FALLBACK", fallbackPlayers), "me")!;
+    expect(s.teams.map((t) => [t.teamId, t.placement])).toEqual([
+      [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6],
+    ]);
+    for (const t of s.teams) {
+      expect(s.participants.filter((p) => p.teamId === t.teamId)).toHaveLength(3);
+    }
+  });
 });
 
 function fakeRiot() {
@@ -399,5 +423,84 @@ describe("ProfileService match pagination", () => {
     expect(riot.getMatchIds).toHaveBeenCalledTimes(2);
     expect(page2.matches.map((m) => m.matchId)).toEqual(["EUW1_10", "EUW1_9"]);
     expect(page2.nextStart).toBeNull();
+  });
+  it("merges Arena 2x8 (1700, 1710) and Arena 3x6 (1750) queues while preserving per-team player counts", async () => {
+    const riot = fakeRiot();
+    const makeArenaMatch = (id: string, num: number, queueId: number, perTeam: 2 | 3) => {
+      const teamsCount = perTeam === 2 ? 8 : 6;
+      const participants = Array.from({ length: teamsCount }, (_, teamIdx) =>
+        Array.from({ length: perTeam }, (_, slot) =>
+          makeParticipant({
+            puuid: teamIdx === 0 && slot === 0 ? "me" : `${id}_${teamIdx}_${slot}`,
+            riotIdGameName: `P${teamIdx}_${slot}`,
+            teamId: teamIdx < teamsCount / 2 ? 100 : 200,
+            teamPosition: "",
+            playerSubteamId: teamIdx + 1,
+            subteamPlacement: teamIdx + 1,
+            win: teamIdx < teamsCount / 2,
+          }),
+        ),
+      ).flat();
+      const raw = makeMatchWith(id, participants, 900);
+      raw.info.queueId = queueId;
+      raw.info.gameMode = "CHERRY";
+      raw.info.gameCreation = num * 1000;
+      return raw;
+    };
+
+    riot.getMatchIds.mockImplementation(async (_host: string, _puuid: string, _count: number, _start: number, queue?: number) => {
+      if (queue === 1700) return ["EUW1_10"];
+      if (queue === 1710) return [];
+      if (queue === 1750) return ["EUW1_11"];
+      return [];
+    });
+    riot.getMatch.mockImplementation(async (_host: string, id: string) =>
+      id === "EUW1_11" ? makeArenaMatch(id, 11, 1750, 3) : makeArenaMatch(id, 10, 1700, 2),
+    );
+
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache());
+    const page = await service.getMatchPage("euw1", "me", 0, [1700, 1710, 1750]);
+
+    expect(riot.getMatchIds).toHaveBeenCalledWith("europe", "me", 100, 0, 1700);
+    expect(riot.getMatchIds).toHaveBeenCalledWith("europe", "me", 100, 0, 1710);
+    expect(riot.getMatchIds).toHaveBeenCalledWith("europe", "me", 100, 0, 1750);
+    expect(page.matches.map((m) => [m.matchId, m.queueId, m.teams.length])).toEqual([
+      ["EUW1_11", 1750, 6],
+      ["EUW1_10", 1700, 8],
+    ]);
+    const triosMatch = page.matches[0]!;
+    const duosMatch = page.matches[1]!;
+    expect(triosMatch.teams.every((t) => triosMatch.participants.filter((p) => p.teamId === t.teamId).length === 3)).toBe(true);
+    expect(duosMatch.teams.every((t) => duosMatch.participants.filter((p) => p.teamId === t.teamId).length === 2)).toBe(true);
+    expect(page.nextStart).toBeNull();
+  });
+  it("keeps completed matches cached for 24 hours even after match pages expire", async () => {
+    const clock = fakeClock();
+    const riot = fakeRiot();
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache(clock.now));
+
+    await service.getMatchPage("euw1", "me", 0);
+    expect(riot.getMatchIds).toHaveBeenCalledTimes(1);
+    expect(riot.getMatch).toHaveBeenCalledTimes(3);
+
+    clock.advance(60 * 60_000); // 1 hour > 2m page TTL, < 24h match TTL
+    await service.getMatchPage("euw1", "me", 0);
+    expect(riot.getMatchIds).toHaveBeenCalledTimes(2);
+    expect(riot.getMatch).toHaveBeenCalledTimes(3);
+
+    clock.advance(23 * 60 * 60_000); // 24 hours elapsed
+    await service.getMatchPage("euw1", "me", 0);
+    expect(riot.getMatchIds).toHaveBeenCalledTimes(3);
+    expect(riot.getMatch).toHaveBeenCalledTimes(6);
+  });
+  it("aborts immediately when given an already-aborted signal", async () => {
+    const riot = fakeRiot();
+    const service = new ProfileService(riot as unknown as RiotClient, new MemoryCache());
+    const controller = new AbortController();
+    controller.abort();
+
+    const err = await service.getMatchPage("euw1", "me", 0, undefined, controller.signal).catch((e: unknown) => e);
+    expect(isAbortError(err)).toBe(true);
+    expect(riot.getMatchIds).not.toHaveBeenCalled();
   });
 });

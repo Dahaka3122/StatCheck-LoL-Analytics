@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RiotApiError, RiotClient } from "../src/riot/client.js";
-import { RateLimiter } from "../src/riot/rateLimiter.js";
-import { fakeClock, jsonResponse } from "./helpers.js";
+import { isAbortError, RateLimiter } from "../src/riot/rateLimiter.js";
+import { fakeClock, jsonResponse, makeMatch, makeParticipant } from "./helpers.js";
 
 function setup(responses: Response[], maxRetries?: number) {
   const clock = fakeClock();
@@ -114,4 +114,149 @@ it("appends the queue filter only when requested", async () => {
   const { client, fetchImpl } = setup([jsonResponse(["EUW1_1"])]);
   await client.getMatchIds("europe", "player", 10, 0, 420);
   expect(fetchImpl.mock.calls[0]?.[0]).toBe("https://europe.api.riotgames.com/lol/match/v5/matches/by-puuid/player/ids?start=0&count=10&queue=420");
+});
+
+it("parses extended participant stats, summoner spells, perks, challenges, and team objectives", async () => {
+  const fullParticipant = makeParticipant({
+    physicalDamageDealtToChampions: 14000,
+    magicDamageDealtToChampions: 8000,
+    trueDamageDealtToChampions: 2000,
+    totalDamageTaken: 19500,
+    damageSelfMitigated: 12000,
+    totalTimeSpentDead: 95,
+    firstBloodKill: true,
+    firstBloodAssist: false,
+    doubleKills: 2,
+    tripleKills: 1,
+    quadraKills: 0,
+    pentaKills: 0,
+    totalHealsOnTeammates: 1500,
+    totalDamageShieldedOnTeammates: 2200,
+    timeCCingOthers: 34,
+    damageDealtToObjectives: 9800,
+    damageDealtToTurrets: 4200,
+    turretTakedowns: 3,
+    inhibitorTakedowns: 1,
+    dragonKills: 1,
+    baronKills: 0,
+    wardsPlaced: 12,
+    wardsKilled: 4,
+    detectorWardsPlaced: 3,
+    goldSpent: 12400,
+    champExperience: 17500,
+    gameEndedInEarlySurrender: false,
+    gameEndedInSurrender: true,
+    summoner1Id: 4,
+    summoner2Id: 14,
+    perks: {
+      statPerks: { defense: 5001, flex: 5008, offense: 5008 },
+      styles: [
+        {
+          description: "primaryStyle",
+          style: 8100,
+          selections: [{ perk: 8112, var1: 650, var2: 0, var3: 0 }],
+        },
+        {
+          description: "subStyle",
+          style: 8200,
+          selections: [{ perk: 8226, var1: 250, var2: 12, var3: 0 }],
+        },
+      ],
+    },
+    challenges: {
+      soloKills: 2,
+      turretPlatesTaken: 3,
+      laningPhaseGoldExpAdvantage: 1.15,
+      maxCsAdvantageOnLaneOpponent: 18,
+      effectiveHealAndShielding: 3400,
+      damageTakenOnTeamPercentage: 0.24,
+      killParticipation: 0.62,
+      teamDamagePercentage: 0.31,
+    },
+  });
+  const payload = makeMatch("EUW1_FULL", 1_700_000_000_000);
+  payload.info.participants = [fullParticipant];
+  payload.info.teams = [
+    {
+      teamId: 100,
+      win: true,
+      objectives: {
+        baron: { first: true, kills: 1 },
+        champion: { first: true, kills: 24 },
+        dragon: { first: true, kills: 3 },
+        horde: { first: false, kills: 3 },
+        inhibitor: { first: true, kills: 1 },
+        riftHerald: { first: true, kills: 1 },
+        tower: { first: true, kills: 7 },
+      },
+    },
+  ];
+  const { client } = setup([jsonResponse(payload)]);
+
+  const parsed = await client.getMatch("europe", "EUW1_FULL");
+  const participant = parsed.info.participants[0];
+
+  expect(participant?.summoner1Id).toBe(4);
+  expect(participant?.summoner2Id).toBe(14);
+  expect(participant?.gameEndedInSurrender).toBe(true);
+  expect(participant?.perks?.styles[0]?.selections[0]?.perk).toBe(8112);
+  expect(participant?.challenges?.soloKills).toBe(2);
+  expect(parsed.info.teams?.[0]?.objectives?.horde).toEqual({ first: false, kills: 3 });
+});
+
+it("still parses minimal Match-v5 payloads lacking optional extended fields", async () => {
+  const minimal = makeMatch("EUW1_MIN", 1_700_000_000_000);
+  const { client } = setup([jsonResponse(minimal)]);
+
+  const parsed = await client.getMatch("europe", "EUW1_MIN");
+
+  expect(parsed.metadata.matchId).toBe("EUW1_MIN");
+  expect(parsed.info.teams).toBeUndefined();
+  expect(parsed.info.participants[0]?.perks).toBeUndefined();
+});
+
+it("rejects malformed extended match fields with status 502", async () => {
+  const bad = makeMatch("EUW1_BAD", 1_700_000_000_000);
+  bad.info.participants[0] = {
+    ...bad.info.participants[0]!,
+    summoner1Id: "Flash" as unknown as number,
+    perks: { styles: "invalid" as unknown as [] },
+  };
+  const { client } = setup([jsonResponse(bad)]);
+
+  const err = await client.getMatch("europe", "EUW1_BAD").catch((e: unknown) => e);
+
+  expect(err).toBeInstanceOf(RiotApiError);
+  expect((err as RiotApiError).status).toBe(502);
+});
+
+it("aborts waiting RiotClient requests without calling fetch", async () => {
+  const clock = fakeClock();
+  const limiter = new RateLimiter({ limits: [{ max: 1, windowMs: 10_000 }], ...clock });
+  await limiter.acquire();
+
+  const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(makeMatch("EUW1_1", 1000)));
+  const client = new RiotClient({
+    apiKey: "RGAPI-test",
+    limiter,
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+  });
+
+  const controller = new AbortController();
+  const pending = client.getMatch("europe", "EUW1_1", controller.signal);
+  controller.abort();
+
+  const err = await pending.catch((e: unknown) => e);
+  expect(isAbortError(err)).toBe(true);
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it("forwards explicit AbortSignal to fetch options", async () => {
+  const { client, fetchImpl } = setup([jsonResponse(makeMatch("EUW1_SIG", 1000))]);
+  const controller = new AbortController();
+
+  await client.getMatch("europe", "EUW1_SIG", controller.signal);
+
+  const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+  expect(init.signal).toBe(controller.signal);
 });

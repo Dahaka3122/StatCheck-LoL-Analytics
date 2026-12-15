@@ -268,6 +268,68 @@ describe("Arena matches", () => {
       expect(table.querySelectorAll("colgroup col")).toHaveLength(5);
     }
   });
+
+  it("renders Arena 2x8 with 8 tables of 2 players per team", () => {
+    const duosMatch = match({
+      queueId: 1700,
+      gameMode: "CHERRY",
+      placement: 1,
+      teams: Array.from({ length: 8 }, (_, idx) => duoTeam(idx + 1, idx + 1, idx < 4)),
+      participants: Array.from({ length: 8 }, (_, idx) => [
+        player({ name: `D${idx + 1}A`, isSelf: idx === 0, teamId: idx + 1, placement: idx + 1, role: "", win: idx < 4 }),
+        player({ name: `D${idx + 1}B`, teamId: idx + 1, placement: idx + 1, role: "", win: idx < 4 }),
+      ]).flat(),
+    });
+
+    render(
+      <ul>
+        <MatchCard match={duosMatch} version="14.20.1" />
+      </ul>,
+    );
+
+    expect(screen.getByText("Arena")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+
+    expect(screen.getByText("Arena 2x8 · 8 teams · 2 players per team")).toBeTruthy();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(8);
+    for (const table of tables) {
+      expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    }
+  });
+
+  it("renders Arena 3x6 with 6 tables of 3 players per team", () => {
+    const triosMatch = match({
+      queueId: 1750,
+      gameMode: "CHERRY",
+      placement: 2,
+      teams: Array.from({ length: 6 }, (_, idx) => duoTeam(idx + 1, idx + 1, idx < 3)),
+      participants: Array.from({ length: 6 }, (_, idx) => [
+        player({ name: `T${idx + 1}A`, isSelf: idx === 1, teamId: idx + 1, placement: idx + 1, role: "", win: idx < 3 }),
+        player({ name: `T${idx + 1}B`, teamId: idx + 1, placement: idx + 1, role: "", win: idx < 3 }),
+        player({ name: `T${idx + 1}C`, teamId: idx + 1, placement: idx + 1, role: "", win: idx < 3 }),
+      ]).flat(),
+    });
+
+    render(
+      <ul>
+        <MatchCard match={triosMatch} version="14.20.1" />
+      </ul>,
+    );
+
+    expect(screen.getByText("Arena 3x6")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+
+    expect(screen.getByText("Arena 3x6 · 6 teams · 3 players per team")).toBeTruthy();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(6);
+    expect(tables.map((t) => t.querySelector("caption")?.textContent ?? "")[5]).toContain("6th place");
+    for (const table of tables) {
+      expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
+      expect(table.className).toContain("table-fixed");
+      expect(table.querySelectorAll("colgroup col")).toHaveLength(5);
+    }
+  });
 });
 
 describe("MatchList", () => {
@@ -334,6 +396,47 @@ describe("MatchList", () => {
     expect(screen.getByAltText("Lux")).toBeTruthy();
     expect(screen.getByAltText("Jinx")).toBeTruthy();
     expect(screen.queryByAltText("Ahri")).toBeNull();
+  });
+
+  it("groups Arena 2x8 (1700, 1710) and Arena 3x6 (1750) under the Arena tab in standalone mode", () => {
+    render(
+      <MatchList
+        version="14.20.1"
+        matches={[
+          match({ matchId: "solo", queueId: 420, gameMode: "CLASSIC", championName: "Ahri" }),
+          match({ matchId: "arena2", queueId: 1700, gameMode: "CHERRY", championName: "Lux" }),
+          match({ matchId: "arena3", queueId: 1750, gameMode: "CHERRY", championName: "Vi" }),
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Arena" }));
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(2);
+    expect(screen.getByAltText("Lux")).toBeTruthy();
+    expect(screen.getByAltText("Vi")).toBeTruthy();
+    expect(screen.queryByAltText("Ahri")).toBeNull();
+  });
+
+  it("labels queue 710 as Ranked 5s in All view and filters to it under the Ranked 5s tab", () => {
+    render(
+      <MatchList
+        version="14.20.1"
+        matches={[
+          match({ matchId: "solo", queueId: 420, gameMode: "CLASSIC", championName: "Ahri" }),
+          match({ matchId: "flex", queueId: 440, gameMode: "CLASSIC", championName: "Garen" }),
+          match({ matchId: "r5s", queueId: 710, gameMode: "CLASSIC", championName: "Jinx" }),
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText("Ranked 5s")).toHaveLength(2);
+    expect(screen.queryByText("CLASSIC")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ranked 5s" }));
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(1);
+    expect(screen.getByAltText("Jinx")).toBeTruthy();
+    expect(screen.queryByAltText("Ahri")).toBeNull();
+    expect(screen.queryByAltText("Garen")).toBeNull();
   });
 });
 

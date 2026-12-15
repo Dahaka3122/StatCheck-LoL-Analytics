@@ -105,7 +105,7 @@ describe("ProfileMatches", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Arena" }));
     expect(await screen.findByText("No Arena matches found.")).toBeTruthy();
-    expect(fetchMatches).toHaveBeenNthCalledWith(2, "euw1", "p1", 0, expect.any(AbortSignal), 1700);
+    expect(fetchMatches).toHaveBeenNthCalledWith(2, "euw1", "p1", 0, expect.any(AbortSignal), [1700, 1710, 1750]);
     expect(screen.getByRole("tab", { name: "All" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "All" }));
     expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(10);
@@ -159,6 +159,43 @@ describe("ProfileMatches", () => {
     await screen.findByText("No more matches.");
     expect(fetchMatches).toHaveBeenNthCalledWith(2, "euw1", "p1", 10, expect.any(AbortSignal), [450, 2400]);
     expect(screen.getAllByAltText("Sona")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(12);
+  });
+  it("requests both Arena 2x8 and Arena 3x6 queues when the Arena tab is selected and paginates Load more", async () => {
+    const mixedFirstPage = [
+      ...page(700, 5, { queueId: 1700, gameMode: "CHERRY", championName: "Vi" }),
+      ...page(710, 5, { queueId: 1750, gameMode: "CHERRY", championName: "Brand" }),
+    ];
+    vi.mocked(fetchMatches)
+      .mockResolvedValueOnce({ matches: mixedFirstPage, nextStart: 10 })
+      .mockResolvedValueOnce({ matches: page(720, 2, { queueId: 1750, gameMode: "CHERRY", championName: "Sett" }), nextStart: null });
+    render(<ProfileMatches profile={profile} dd={dd} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Arena" }));
+    await waitFor(() => expect(screen.getAllByAltText("Brand")).toHaveLength(5));
+    expect(screen.getAllByAltText("Vi")).toHaveLength(5);
+    expect(fetchMatches).toHaveBeenNthCalledWith(1, "euw1", "p1", 0, expect.any(AbortSignal), [1700, 1710, 1750]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByText("No more matches.");
+    expect(fetchMatches).toHaveBeenNthCalledWith(2, "euw1", "p1", 10, expect.any(AbortSignal), [1700, 1710, 1750]);
+    expect(screen.getAllByAltText("Sett")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(12);
+  });
+  it("requests queue 710 when the Ranked 5s tab is selected and paginates Load more", async () => {
+    vi.mocked(fetchMatches)
+      .mockResolvedValueOnce({ matches: page(800, 10, { queueId: 710, gameMode: "CLASSIC", championName: "Jinx" }), nextStart: 10 })
+      .mockResolvedValueOnce({ matches: page(810, 2, { queueId: 710, gameMode: "CLASSIC", championName: "Sivir" }), nextStart: null });
+    render(<ProfileMatches profile={profile} dd={dd} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ranked 5s" }));
+    await waitFor(() => expect(screen.getAllByAltText("Jinx")).toHaveLength(10));
+    expect(fetchMatches).toHaveBeenNthCalledWith(1, "euw1", "p1", 0, expect.any(AbortSignal), 710);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByText("No more matches.");
+    expect(fetchMatches).toHaveBeenNthCalledWith(2, "euw1", "p1", 10, expect.any(AbortSignal), 710);
+    expect(screen.getAllByAltText("Sivir")).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Details" })).toHaveLength(12);
   });
 });

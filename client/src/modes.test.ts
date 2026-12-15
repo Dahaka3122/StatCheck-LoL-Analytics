@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { queueName } from "./format";
-import { isArena, matchModeLabel, ordinal } from "./modes";
+import { arenaFormatLabel, isArena, matchModeLabel, ordinal } from "./modes";
 
 describe("ordinal", () => {
   it("handles 1st/2nd/3rd and the teens", () => {
@@ -11,10 +11,20 @@ describe("ordinal", () => {
 });
 
 describe("isArena", () => {
-  it("recognises Riot's CHERRY game mode only", () => {
+  it("recognises Riot's CHERRY game mode and Arena queue ids", () => {
     expect(isArena("CHERRY")).toBe(true);
+    expect(isArena("CLASSIC", 1750)).toBe(true);
     expect(isArena("CLASSIC")).toBe(false);
     expect(isArena("")).toBe(false);
+  });
+});
+
+describe("arenaFormatLabel", () => {
+  it("labels Arena 3x6 and Arena 2x8 formats cleanly", () => {
+    expect(arenaFormatLabel(6, [3, 3, 3, 3, 3, 3])).toBe("Arena 3x6 · 6 teams · 3 players per team");
+    expect(arenaFormatLabel(8, [2, 2, 2, 2, 2, 2, 2, 2])).toBe("Arena 2x8 · 8 teams · 2 players per team");
+    expect(arenaFormatLabel(2, [5, 5])).toBeNull();
+    expect(arenaFormatLabel(6, [3, 2, 3, 3, 3, 3])).toBeNull();
   });
 });
 

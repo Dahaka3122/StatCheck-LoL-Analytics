@@ -1,7 +1,11 @@
+import http from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
-import { RiotApiError } from "../src/riot/client.js";
-import type { Profile } from "../src/services/profile.js";
+import { MemoryCache } from "../src/cache.js";
+import { RiotApiError, RiotClient } from "../src/riot/client.js";
+import { RateLimiter } from "../src/riot/rateLimiter.js";
+import { ProfileService, type Profile } from "../src/services/profile.js";
+import { jsonResponse } from "./helpers.js";
 
 const sampleProfile: Profile = {
   region: "euw1",
@@ -137,5 +141,34 @@ describe("GET /api/matches/:region/:puuid", () => {
     }
     expect(getMatchPage).toHaveBeenCalledTimes(1);
     await app.close();
+  });
+  it("cancels queued Riot API fetches when the HTTP client disconnects", async () => {
+    const limiter = new RateLimiter({ limits: [{ max: 1, windowMs: 80 }] });
+    await limiter.acquire(); // Force subsequent Riot requests to wait 80ms inside RateLimiter
+
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse([]));
+    const riot = new RiotClient({
+      apiKey: "RGAPI-test",
+      limiter,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const app = buildApp(new ProfileService(riot, new MemoryCache()));
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+
+    try {
+      await new Promise<void>((resolve) => {
+        const req = http.get(`${address}/api/matches/euw1/player-1?start=0`);
+        req.on("error", () => resolve());
+        setTimeout(() => {
+          req.destroy();
+          resolve();
+        }, 25);
+      });
+      // Wait longer than the 80ms window so only disconnect cancellation prevents fetchImpl from firing.
+      await new Promise((r) => setTimeout(r, 110));
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
   });
 });

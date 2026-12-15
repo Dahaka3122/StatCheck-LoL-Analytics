@@ -48,7 +48,9 @@ describe("formatTier", () => {
 describe("queueName", () => {
   it("maps known queue ids and falls back to the game mode", () => {
     expect(queueName(420, "CLASSIC")).toBe("Ranked Solo");
+    expect(queueName(710, "CLASSIC")).toBe("Ranked 5s");
     expect(queueName(450, "ARAM")).toBe("ARAM");
     expect(queueName(1710, "CHERRY")).toBe("Arena");
+    expect(queueName(1750, "CHERRY")).toBe("Arena 3x6");
   });
 });

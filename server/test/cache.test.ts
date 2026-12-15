@@ -32,4 +32,28 @@ describe("MemoryCache", () => {
 
     expect(await cache.get("k")).toBe("new");
   });
+
+  it("evicts the least recently used entry once full and prunes expired items first", async () => {
+    const clock = fakeClock();
+    const cache = new MemoryCache(clock.now, 2);
+
+    await cache.set("a", 1, 5000);
+    await cache.set("b", 2, 5000);
+    expect(await cache.get("a")).toBe(1); // "a" becomes most recently used
+    await cache.set("c", 3, 5000);
+
+    expect(await cache.get("a")).toBe(1);
+    expect(await cache.get("b")).toBeUndefined();
+    expect(await cache.get("c")).toBe(3);
+
+    const pruneCache = new MemoryCache(clock.now, 2);
+    await pruneCache.set("expiring", "old", 100);
+    await pruneCache.set("live", "keep", 5000);
+    clock.advance(100);
+    await pruneCache.set("fresh", "new", 5000);
+
+    expect(await pruneCache.get("expiring")).toBeUndefined();
+    expect(await pruneCache.get("live")).toBe("keep");
+    expect(await pruneCache.get("fresh")).toBe("new");
+  });
 });

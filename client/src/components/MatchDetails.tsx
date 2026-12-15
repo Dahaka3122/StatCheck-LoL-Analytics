@@ -1,5 +1,5 @@
 import { championIcon, itemIcon } from "../ddragon";
-import { isArena, ordinal } from "../modes";
+import { arenaFormatLabel, isArena, ordinal } from "../modes";
 import type { MatchSummary, ParticipantSummary, TeamSummary } from "../types";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -30,15 +30,26 @@ interface Props {
 export function MatchDetails({ match, version, onSelectPlayer }: Props) {
   // Bars are scaled to the highest damage in the whole game so teams are comparable.
   const maxDamage = Math.max(1, ...match.participants.map((p) => p.damage));
-  const arena = isArena(match.gameMode);
+  const arena = isArena(match.gameMode, match.queueId);
+  const teamsWithPlayers = match.teams.map((team) => ({
+    team,
+    players: match.participants.filter((p) => p.teamId === team.teamId),
+  }));
+  const formatSummary = arena
+    ? arenaFormatLabel(
+        match.teams.length,
+        teamsWithPlayers.map((entry) => entry.players.length),
+      )
+    : null;
 
   return (
     <div className="space-y-2.5" role="region" aria-label="Match details">
-      {match.teams.map((team) => (
+      {formatSummary && <p className="text-[11px] font-semibold text-muted">{formatSummary}</p>}
+      {teamsWithPlayers.map(({ team, players }) => (
         <TeamTable
           key={team.teamId}
           team={team}
-          players={match.participants.filter((p) => p.teamId === team.teamId)}
+          players={players}
           maxDamage={maxDamage}
           version={version}
           arena={arena}
@@ -59,7 +70,7 @@ interface TeamTableProps {
 }
 
 function TeamTable({ team, players, maxDamage, version, arena, onSelectPlayer }: TeamTableProps) {
-  // In Arena each table is a duo, headed by where the duo finished. Elsewhere it is a team.
+  // In Arena each table is a duo (2x8) or trio (3x6), headed by where the team finished. Elsewhere it is a team.
   const heading = arena && team.placement != null ? `${ordinal(team.placement)} place` : team.win ? "Victory" : "Defeat";
 
   return (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currentRequestSignal } from "../requestSignal.js";
 import { RateLimiter } from "./rateLimiter.js";
 import {
   Platform,
@@ -53,43 +54,47 @@ export class RiotClient {
   }
 
   /** Looks up an account by Riot ID (Name#TAG). Uses the regional host. */
-  getAccountByRiotId(platform: Platform, gameName: string, tagLine: string): Promise<RiotAccount> {
+  getAccountByRiotId(platform: Platform, gameName: string, tagLine: string, signal?: AbortSignal): Promise<RiotAccount> {
     const base = regionalUrl(regionalHostFor(platform));
     const path = `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`;
-    return this.request(base + path, accountSchema);
+    return this.request(base + path, accountSchema, signal);
   }
 
-  getSummonerByPuuid(platform: Platform, puuid: string): Promise<RiotSummoner> {
+  getSummonerByPuuid(platform: Platform, puuid: string, signal?: AbortSignal): Promise<RiotSummoner> {
     const path = `/lol/summoner/v4/summoners/by-puuid/${encodeURIComponent(puuid)}`;
-    return this.request(platformUrl(platform) + path, summonerSchema);
+    return this.request(platformUrl(platform) + path, summonerSchema, signal);
   }
 
-  getRankedEntries(platform: Platform, puuid: string): Promise<RiotLeagueEntry[]> {
+  getRankedEntries(platform: Platform, puuid: string, signal?: AbortSignal): Promise<RiotLeagueEntry[]> {
     const path = `/lol/league/v4/entries/by-puuid/${encodeURIComponent(puuid)}`;
-    return this.request(platformUrl(platform) + path, z.array(leagueEntrySchema));
+    return this.request(platformUrl(platform) + path, z.array(leagueEntrySchema), signal);
   }
 
-  getTopMastery(platform: Platform, puuid: string, count = 3): Promise<RiotMastery[]> {
+  getTopMastery(platform: Platform, puuid: string, count = 3, signal?: AbortSignal): Promise<RiotMastery[]> {
     const path = `/lol/champion-mastery/v4/champion-masteries/by-puuid/${encodeURIComponent(puuid)}/top?count=${count}`;
-    return this.request(platformUrl(platform) + path, z.array(masterySchema));
+    return this.request(platformUrl(platform) + path, z.array(masterySchema), signal);
   }
 
-  getMatchIds(host: RegionalHost, puuid: string, count = 10, start = 0, queue?: number): Promise<string[]> {
+  getMatchIds(host: RegionalHost, puuid: string, count = 10, start = 0, queue?: number, signal?: AbortSignal): Promise<string[]> {
     const query = new URLSearchParams({ start: String(start), count: String(count) });
     if (queue !== undefined) query.set("queue", String(queue));
     const path = `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?${query.toString()}`;
-    return this.request(regionalUrl(host) + path, z.array(z.string()));
+    return this.request(regionalUrl(host) + path, z.array(z.string()), signal);
   }
 
-  getMatch(host: RegionalHost, matchId: string): Promise<RiotMatch> {
+  getMatch(host: RegionalHost, matchId: string, signal?: AbortSignal): Promise<RiotMatch> {
     const path = `/lol/match/v5/matches/${encodeURIComponent(matchId)}`;
-    return this.request(regionalUrl(host) + path, matchSchema);
+    return this.request(regionalUrl(host) + path, matchSchema, signal);
   }
 
-  private async request<S extends z.ZodTypeAny>(url: string, schema: S): Promise<z.infer<S>> {
+  private async request<S extends z.ZodTypeAny>(url: string, schema: S, signal?: AbortSignal): Promise<z.infer<S>> {
+    const activeSignal = signal ?? currentRequestSignal();
     for (let attempt = 0; ; attempt++) {
-      await this.limiter.acquire();
-      const res = await this.fetchImpl(url, { headers: { "X-Riot-Token": this.apiKey } });
+      await this.limiter.acquire(activeSignal);
+      const init: RequestInit = activeSignal
+        ? { headers: { "X-Riot-Token": this.apiKey }, signal: activeSignal }
+        : { headers: { "X-Riot-Token": this.apiKey } };
+      const res = await this.fetchImpl(url, init);
 
       if (res.status === 429 && attempt < this.maxRetries) {
         const retryAfterSec = Number(res.headers.get("Retry-After") ?? "1");
