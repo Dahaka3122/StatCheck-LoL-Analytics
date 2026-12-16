@@ -10,7 +10,7 @@ StatCheck is a League of Legends player lookup and match analytics web applicati
 
 - **Multi-region lookup:** Search any player by Riot ID (`Name#TAG`) across all 17 supported Riot regions.
 - **Ranked and mastery summary:** Inspect Ranked Solo/Duo, Ranked Flex and Ranked 5s tiers, LP, win rates, and top champion mastery.
-- **Match history and scoreboards:** Browse recent matches with pagination up to 100 games, expandable team and Arena duo scoreboards, queue performance comparisons, and local filters by queue, champion, and role.
+- **Match history and scoreboards:** Browse recent matches with pagination up to 100 games, expandable team and Arena duo/trio scoreboards, queue performance comparisons, and local filters by queue, champion, and role.
 - **Themes and quick access:** Switch between Dark and Light themes or pin favorite profiles and recent searches locally in browser `localStorage`.
 
 ## Project structure
